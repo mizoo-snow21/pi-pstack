@@ -22,7 +22,7 @@ Then restart Pi. Use `pi config` to enable or disable package resources.
 
 `/setup-pstack` is an extension command. It interactively maps pstack roles to models that Pi has configured and saves the result in `~/.pi/agent/pstack/models.json`.
 
-`/poteto-mode` enables sticky Poteto Mode for the current Pi session and expands the bundled `poteto-mode` skill. `/poteto-mode off` disables it. Individual skills use Pi's standard form, for example `/skill:how` and `/skill:no-comments`.
+`/poteto-mode` enables sticky Poteto Mode for the current Pi session and expands the bundled `poteto-mode` skill. `/poteto-mode off` disables it. An Orca worker enters the mode when its task's first line is `Read <path>/poteto-mode/SKILL.md and follow it.` Individual skills use Pi's standard form, for example `/skill:how` and `/skill:no-comments`.
 
 ## Skills
 
