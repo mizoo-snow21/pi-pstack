@@ -265,7 +265,8 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("input", (event) => {
-    if (/^\/skill:poteto-mode(?:\s|$)/.test(event.text)) {
+    // Orca puts its own preamble before a worker's task, so the task's first line stands in for /skill:poteto-mode.
+    if (/^\/skill:poteto-mode(?:\s|$)|\n=== TASK ===\nRead \S*\/poteto-mode\/SKILL\.md and follow it\./.test(event.text)) {
       potetoMode = true;
       pi.appendEntry(MODE_ENTRY, { enabled: true });
     }
