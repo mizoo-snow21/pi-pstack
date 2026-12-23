@@ -4,12 +4,10 @@ import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
 import vm from "node:vm";
 
-// config.ts imports Pi, which is absent in this repo, so load only the function under test.
+// config.ts imports Pi, which is absent in this repo, so run it with the imports dropped.
 function loadModelsForRole() {
 	const source = readFileSync(new URL("../extensions/pstack/config.ts", import.meta.url), "utf8");
-	const start = source.indexOf("export function modelsForRole");
-	assert.ok(start > 0, "modelsForRole must be present");
-	const body = stripTypeScriptTypes(source.slice(start).replace("export function", "function"));
+	const body = stripTypeScriptTypes(source).replace(/^import .*$/gm, "").replace(/^export /gm, "");
 	return vm.runInNewContext(`${body}; modelsForRole`);
 }
 
