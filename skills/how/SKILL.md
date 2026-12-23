@@ -11,7 +11,7 @@ If the scope is ambiguous, state your interpretation and explore. The user can r
 
 ## 1. Explain
 
-Call `subagent` with `agent: "poteto-agent"` and a task that forbids file writes, so one child explores and explains in one pass. Give it the user's question and this brief:
+Call `subagent` with `agent: "poteto-agent"` and no `role`, so it inherits the parent model. Give it a task that forbids file writes, so one child explores and explains in one pass. Give it the user's question and this brief:
 
 > You are writing an architectural explanation for a senior engineer. Explore the codebase and write an explanation that a senior engineer unfamiliar with this area could read and walk away with a solid mental model. They should understand the architecture well enough to start working in it confidently. You have read-only access to the codebase.
 
