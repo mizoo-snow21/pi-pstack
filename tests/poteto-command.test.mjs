@@ -1,71 +1,84 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import vm from "node:vm";
+import { load, userMessage } from "./poteto-harness.mjs";
 
-const SOURCE = new URL("../extensions/pstack/index.ts", import.meta.url);
-
-function potetoCommandBlock() {
-	const source = readFileSync(SOURCE, "utf8");
-	const start = source.indexOf('pi.registerCommand("poteto-mode"');
-	const end = source.indexOf('pi.registerCommand("setup-pstack"', start);
-	assert.ok(start > 0 && end > start, "poteto-mode command block must be present");
-	return source.slice(start, end).trimEnd();
-}
-
-function load() {
-	const calls = { sent: [], entries: [], status: [], notify: [] };
-	const pi = {
-		registerCommand: (name, command) => {
-			calls.registered = name;
-			calls.command = command;
-		},
-		appendEntry: (customType, data) => calls.entries.push(structuredClone({ customType, data })),
-		sendUserMessage: (...args) => calls.sent.push(structuredClone(args)),
-	};
-	const script = `let potetoMode = false;\nconst MODE_ENTRY = "pstack-mode";\n${potetoCommandBlock()}`;
-	vm.runInNewContext(script, { pi });
-	return { calls, handler: calls.command.handler };
-}
-
-function makeCtx(calls) {
-	return {
-		ui: {
-			setStatus: (key, value) => calls.status.push(structuredClone({ key, value })),
-			notify: (message, level) => calls.notify.push({ message, level }),
-		},
-	};
-}
+const OPTIONS = { deliverAs: "followUp", expandPromptTemplates: true };
+const ON = { customType: "pstack-mode", data: { enabled: true } };
+const OFF = { customType: "pstack-mode", data: { enabled: false } };
 
 test("bare /poteto-mode sends the skill command as a follow-up user message", async () => {
-	const { calls, handler } = load();
-	const ctx = makeCtx(calls);
-	assert.equal(ctx.sendUserMessage, undefined, "regression: ctx must not be the API surface");
+	const pi = load({ branch: [userMessage] });
+	pi.emit("session_start");
 
-	await handler("", ctx);
+	await pi.command("");
 
-	assert.deepEqual(calls.sent, [["/skill:poteto-mode", { deliverAs: "followUp", expandPromptTemplates: true }]]);
-	assert.deepEqual(calls.entries, [{ customType: "pstack-mode", data: { enabled: true } }]);
-	assert.deepEqual(calls.status, [{ key: "pstack-mode", value: "pstack: poteto mode" }]);
+	assert.deepEqual(pi.calls.sent, [["pi", "/skill:poteto-mode", OPTIONS]]);
+	assert.deepEqual(pi.calls.entries, [ON]);
+	assert.deepEqual(pi.calls.status.at(-1), { key: "pstack-mode", value: "pstack: poteto mode" });
+	assert.equal(pi.calls.waited, 0, "an interactive session is not held until the run ends");
 });
 
 test("a task argument is trimmed and appended to the skill command", async () => {
-	const { calls, handler } = load();
+	const pi = load();
+	pi.emit("session_start");
 
-	await handler("  fix the parser  ", makeCtx(calls));
+	await pi.command("  fix the parser  ");
 
-	assert.equal(calls.sent.length, 1);
-	assert.equal(calls.sent[0][0], "/skill:poteto-mode fix the parser");
-	assert.deepEqual(calls.sent[0][1], { deliverAs: "followUp", expandPromptTemplates: true });
+	assert.deepEqual(pi.calls.sent, [["pi", "/skill:poteto-mode fix the parser", OPTIONS]]);
 });
 
-test("off disables the mode without sending a message", async () => {
-	const { calls, handler } = load();
+test("repeating the command, then the skill input it sends, records the mode once", async () => {
+	const pi = load({ branch: [userMessage] });
+	pi.emit("session_start");
 
-	await handler(" OFF ", makeCtx(calls));
+	await pi.command("one");
+	pi.emit("input", { text: "/skill:poteto-mode one" });
+	pi.prompt();
+	await pi.command("two");
 
-	assert.deepEqual(calls.sent, []);
-	assert.deepEqual(calls.entries, [{ customType: "pstack-mode", data: { enabled: false } }]);
-	assert.deepEqual(calls.status, [{ key: "pstack-mode", value: undefined }]);
-	assert.equal(calls.notify.length, 1);
+	assert.deepEqual(pi.calls.entries, [ON]);
+	assert.equal(pi.calls.sent.length, 2);
+});
+
+test("off disables the mode without sending a message, and on again records the change", async () => {
+	const pi = load({ branch: [userMessage] });
+	pi.emit("session_start");
+
+	await pi.command("");
+	await pi.command(" OFF ");
+	await pi.command("off");
+
+	assert.equal(pi.calls.sent.length, 1);
+	assert.deepEqual(pi.calls.entries, [ON, OFF]);
+	assert.deepEqual(pi.calls.status.at(-1), { key: "pstack-mode", value: undefined });
+	assert.equal(pi.calls.notify.length, 2);
+	assert.equal(pi.prompt(), undefined);
+
+	await pi.command("");
+	assert.deepEqual(pi.calls.entries, [ON, OFF, ON]);
+});
+
+test("print mode holds the command until the run it queued has started and settled", async () => {
+	const pi = load({ mode: "print" });
+	pi.emit("session_start");
+
+	let returned = false;
+	const running = pi.command("fix the parser").then(() => { returned = true; });
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(pi.calls.sent, [["pi", "/skill:poteto-mode fix the parser", OPTIONS]]);
+	assert.equal(returned, false, "returning here lets pi --print exit before the run");
+
+	assert.ok(pi.prompt(), "the run the command queued gets the sticky prompt");
+	await running;
+	assert.equal(pi.calls.waited, 1);
+});
+
+test("an awaited ctx.sendUserMessage is used when the command context has one", async () => {
+	const pi = load({ mode: "print", awaitedSend: true });
+	pi.emit("session_start");
+
+	await pi.command("fix the parser");
+
+	assert.deepEqual(pi.calls.sent, [["ctx", "/skill:poteto-mode fix the parser", OPTIONS]]);
+	assert.equal(pi.calls.waited, 0);
 });
