@@ -28,14 +28,14 @@ Fresh root TUI sessions start with Poteto Mode enabled. Existing conversations, 
 
 The package ships 57 skills. `/skill:poteto-help` maps a question to the skill, playbook, or principle that answers it.
 
-- 34 skills are visible to the model, so they load from your words or from `/skill:<name>`: `architect`, `arena`, `automate-me`, `benchmark-checklist`, `blast-radius`, `bro`, `correct`, `create-formal-verification-skill`, `create-verification-skill`, `figure-it-out`, `how`, `in-your-own-words`, `interrogate`, `ketchup`, `ketchup-video`, `maintain-formal-verification-skill`, `maintain-verification-skill`, `no-comments`, `no-prose`, `poteto-help`, `poteto-mode`, `recall`, `reflect`, `reframe`, `sharpen`, `show-me-your-work`, `statechart`, `swarm`, `tdd`, `teach`, `technical-writing`, `typescript-best-practices`, `unslop`, and `why`.
+- 34 skills are visible to the model, so they load from your words or from `/skill:<name>`: `architect`, `arena`, `automate-me`, `benchmark-checklist`, `blast-radius`, `bro`, `correct`, `create-formal-verification-skill`, `create-verification-skill`, `figure-it-out`, `how`, `in-your-own-words`, `interrogate`, `ketchup`, `ketchup-video`, `maintain-formal-verification-skill`, `maintain-verification-skill`, `no-comments`, `no-prose`, `poteto-help`, `poteto-mode`, `recall`, `reflect`, `reframe`, `sharpen`, `show-me-your-work`, `statechart`, `swarm`, `pstack-tdd`, `pstack-teach`, `technical-writing`, `typescript-best-practices`, `unslop`, and `why`.
 - 25 skills load only by name: the 24 `principle-*` skills, which `/poteto-mode` reads by path when it applies one, and `setup-pstack`.
 
 `/poteto-mode` also carries 22 playbooks under `skills/poteto-mode/playbooks/`. The root schedules workers and handles external writes. Children do not receive delegation tools.
 
 ## Pi subagents
 
-The extension registers a `subagent` tool using Pi's official isolated-process pattern. A synchronous child runs as a separate `pi --mode json --print --no-session` process. Reports include the requested and actual models, selection reason, elapsed time and final output. Children have separate conversation contexts, not separate working trees.
+The extension registers a `subagent` tool using Pi's official isolated-process pattern. A synchronous child runs as a separate `pi --mode json --print --no-session` process. Reports show the requested model and effort, the last response’s model and effort, selection reason, elapsed time and final output. Provider-reported effort takes precedence; `Pi` marks a level recorded only by Pi. Missing telemetry is reported as unknown. Children have separate conversation contexts, not separate working trees.
 
 In TUI or RPC sessions, set `background: true` on a single or parallel request to start RPC workers and get a job ID per task. Chains remain synchronous. Use `pstack_jobs` with `action: "status"` to list jobs, or pass an `id` with `wait`, `result`, `cancel`, or `send` (include `message` while running). The parent receives a completion notice unless already waiting. Leaving the session, reloading or changing conversation branches stops jobs. Retrieve results before leaving; completed workers cannot resume.
 
@@ -44,7 +44,7 @@ Bundled agents:
 - `poteto-agent` for pstack implementation and investigation delegates. It must read the full `poteto-mode` skill and its `worker.md` before working.
 - `comment-sicko` for comment-only review.
 
-The tool supports a single task, `tasks` for parallel work, and `chain` for sequential work with `{previous}` interpolation. It accepts `role` for the model configuration and `model` for a one-off `provider/model` override. An outer role supplies the default for parallel tasks or chain steps. Missing, unknown, `auto` and `inherit-parent` roles use the parent model. Explicit model overrides take precedence. Panel seats rotate independently per role within each call. An unavailable selector fails before launch rather than silently changing providers. Up to eight parallel tasks may be submitted at once. Four run concurrently per synchronous batch or across all background jobs.
+The tool supports a single task, `tasks` for parallel work, and `chain` for sequential work with `{previous}` interpolation. It accepts `role` for the model configuration and `model` for a one-off `provider/model` override. An outer role supplies the default for parallel tasks or chain steps. Missing, unknown, `auto` and `inherit-parent` roles inherit the parent model and its current thinking level. Explicit model selectors take precedence; a selector without a level uses the child’s Pi default. Panel seats rotate independently per role within each call. An unavailable selector fails before launch rather than silently changing providers. Up to eight parallel tasks may be submitted at once. Four run concurrently per synchronous batch or across all background jobs.
 
 It also honors Pi's subagent definition locations:
 
@@ -73,7 +73,7 @@ The upstream `watch-pr` helper scripts are retained. Their runtime requirements 
 
 `/setup-pstack` covers nine roles. The picker can keep existing thinking levels and lists. It offers to remove retired entries only with confirmation; cancelling the picker saves nothing. To give a panel role (`arena runners`, `arena cross-judge pool`, `interrogate reviewers`) a list, use the `pstack_config` tool with `models`. Upstream's reasoning budget is not ported. Set a thinking level per role by ending its selector with a level, such as `provider/model:high`.
 
-Run `node --test tests/*.test.mjs` for offline checks. Set `PSTACK_CHECK_UPSTREAM=1` to also check the pinned release against Cursor’s current plugin manifest.
+Run `node --test tests/*.test.mjs` for offline checks. Set `PSTACK_CHECK_UPSTREAM=1` to also check the pinned release against Cursor’s current plugin manifest. With this checkout installed in Pi, set `PSTACK_PI_SDK` to the absolute path of Pi’s `dist/index.js` and run the tests from the workspace where you want to check skill discovery and collisions.
 
 ## License and provenance
 
