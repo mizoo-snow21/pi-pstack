@@ -67,7 +67,7 @@ This port deliberately removes Cursor-only setup and behavior:
 | `/loop`, cloud-agent resume | explicit project watchers; child Pi processes are local and fresh |
 | Cursor Team Kit skills | capability detection and project-native verification tooling |
 
-The extension requests confirmation for recognizable shell commands that push, alter pull requests, merge, deploy, mutate infrastructure, or recursively delete files. In non-interactive mode it blocks these commands. This is a guardrail, not a complete shell-security sandbox. Prompts also require explicit approval for all external or irreversible actions.
+The extension requests confirmation for recognizable shell commands that push, alter pull requests, merge, deploy, mutate infrastructure, or recursively delete files. In non-interactive mode it blocks these commands. Orca workers and bot chats never see the prompt: pushes and pull-request creation or edits run, and everything else on the list is refused at once with a way forward (the GitHub bot's merges and closes go to its send-guard). This is a guardrail, not a complete shell-security sandbox. Prompts also require explicit approval for all external or irreversible actions.
 
 The upstream `watch-pr` helper scripts are retained. Their runtime requirements remain project-specific. In particular, the script package uses Bun and GitHub workflows require `gh` authentication. `/skill:statechart` runs TLC, so its first run installs Java and `tla2tools` with `mise` and needs the network.
 

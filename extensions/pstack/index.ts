@@ -11,6 +11,7 @@ import { Type } from "typebox";
 import { bundledAgentsDirectory, discoverAgents, projectAgentsDirectory, type AgentConfig, type AgentScope } from "./agents.ts";
 import { ROLE_NAMES, canonicalRole, configPath, resolveModels, retiredRoles, readConfig, writeConfig } from "./config.ts";
 import { modelId, observedModel } from "./effort.ts";
+import { registerGuard } from "./guard.ts";
 import { registerMode } from "./mode.ts";
 import { registerJobs, type Worker } from "./jobs.ts";
 import { connectWorker, type RpcEvent } from "./rpc.ts";
@@ -267,28 +268,13 @@ async function runLimited<T>(items: T[], callback: (item: T, index: number) => P
   return results;
 }
 
-function knownExternalWrite(command: string): string | undefined {
-  const patterns: Array<[RegExp, string]> = [
-    [/\bgit\s+push\b/, "git push"],
-    [/\bgh\s+pr\s+(create|edit|merge|close)\b/, "GitHub pull-request mutation"],
-    [/\bgt\s+(submit|merge|create)\b/, "Graphite mutation"],
-    [/\b(terraform|tofu)\s+(apply|destroy)\b/, "infrastructure mutation"],
-    [/\bkubectl\s+(apply|delete|rollout)\b/, "Kubernetes mutation"],
-    [/\b(vercel|flyctl|railway)\s+(deploy|promote)\b/, "deployment"],
-    [/\brm\s+(-[A-Za-z]*r|--recursive)/, "recursive deletion"],
-  ];
-  return patterns.find(([pattern]) => pattern.test(command))?.[1];
-}
-
 export default function (pi: ExtensionAPI) {
   registerMode(pi);
+  registerGuard(pi, isChild);
   let todos: string[] = [];
-  // 「このセッションでは常に許可」を選んだ操作の種類。session_start で空に戻す
-  let alwaysAllowed = new Set<string>();
 
   pi.on("session_start", (_event, ctx) => {
     todos = [];
-    alwaysAllowed = new Set<string>();
     for (const entry of ctx.sessionManager.getBranch()) {
       if (entry.type === "custom" && entry.customType === "pstack-todo") {
         const items = (entry.data as { items?: unknown }).items;
@@ -296,22 +282,6 @@ export default function (pi: ExtensionAPI) {
       }
     }
   });
-
-  pi.on("tool_call", async (event, ctx) => {
-    if (event.toolName !== "bash") return;
-    const input = event.input as { command?: string };
-    const operation = input.command ? knownExternalWrite(input.command) : undefined;
-    if (!operation) return;
-    if (isChild) return { block: true, reason: "Only the parent may approve external operations." };
-    if (!ctx.hasUI) return { block: true, reason: `${operation} requires explicit user confirmation; non-interactive Pi cannot request it.` };
-    if (alwaysAllowed.has(operation)) return;
-    const allowOnce = "Allow once";
-    const allowAlways = `Always allow ${operation} in this session`;
-    const choice = await ctx.ui.select(`Allow ${operation}?\n\n${input.command}`, [allowOnce, allowAlways, "Deny"]);
-    if (choice === allowAlways) alwaysAllowed.add(operation);
-    if (choice !== allowOnce && choice !== allowAlways) return { block: true, reason: `User declined ${operation}.` };
-  });
-
 
   pi.registerCommand("setup-pstack", {
     description: "Interactively map pstack delegation roles to models available in Pi.",
