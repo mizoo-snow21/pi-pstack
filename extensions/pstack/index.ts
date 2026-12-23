@@ -10,6 +10,7 @@ import { getAgentDir, SessionManager, type ExtensionAPI } from "@earendil-works/
 import { Type } from "typebox";
 import { bundledAgentsDirectory, discoverAgents, projectAgentsDirectory, type AgentConfig, type AgentScope } from "./agents.ts";
 import { ROLE_NAMES, canonicalRole, configPath, resolveModels, retiredRoles, readConfig, writeConfig } from "./config.ts";
+import { modelId, observedModel } from "./effort.ts";
 import { registerMode } from "./mode.ts";
 import { registerJobs, type Worker } from "./jobs.ts";
 import { connectWorker, type RpcEvent } from "./rpc.ts";
@@ -60,6 +61,8 @@ type ChildResult = {
   task: string;
   model?: string;
   actualModel?: string;
+  thinkingLevel?: string;
+  providerThinkingLevel?: string;
   reason?: string;
   elapsedMs?: number;
   exitCode: number;
@@ -83,20 +86,15 @@ function resultText(result: ChildResult): string {
   return result.errorMessage || result.stderr || "(no output)";
 }
 
-function modelId(selector: string) {
-  return selector.replace(/:(off|minimal|low|medium|high|xhigh|max)$/, "");
-}
-
 function failure(result: ChildResult): boolean {
   return result.exitCode !== 0 || !result.actualModel || result.stopReason === "error" || result.stopReason === "aborted";
 }
 
 function report(result: ChildResult): string {
   const requested = result.model ?? "Pi default";
-  const actual = result.actualModel ?? "no model response";
-  const mismatch = result.actualModel && modelId(requested) !== actual ? " (model mismatch)" : "";
+  const actual = observedModel(result);
   const duration = ((result.elapsedMs ?? 0) / 1000).toFixed(1);
-  return `${result.agent} · ${result.reason} · requested ${requested} → ${actual}${mismatch} · ${duration}s · ${result.stopReason === "aborted" ? "cancelled" : failure(result) ? "failed" : "completed"}\n${truncate(resultText(result))}`;
+  return `${result.agent} · ${result.reason} · requested ${requested} → ${actual} · ${duration}s · ${result.stopReason === "aborted" ? "cancelled" : failure(result) ? "failed" : "completed"}\n${truncate(resultText(result))}`;
 }
 
 function truncate(text: string): string {
@@ -216,7 +214,9 @@ async function runChild(
               result.stopReason = event.message.stopReason;
               result.errorMessage = event.message.errorMessage;
               result.actualModel = `${event.message.provider}/${event.message.model}`;
-              if (worker) worker.actual = result.actualModel;
+              result.thinkingLevel = event.message.thinkingLevel;
+              result.providerThinkingLevel = event.message.providerThinkingLevel;
+              if (worker) worker.actual = observedModel(result);
             }
             update();
           }
@@ -431,7 +431,8 @@ export default function (pi: ExtensionAPI) {
       const inputs = params.tasks?.length ? params.tasks : params.chain?.length ? params.chain : requested!;
       if (params.tasks && params.tasks.length > MAX_PARALLEL_TASKS) throw new Error(`At most ${MAX_PARALLEL_TASKS} parallel tasks are allowed.`);
       const parent = ctx.model && `${ctx.model.provider}/${ctx.model.id}`;
-      const selections = resolveModels(await readConfig(), inputs, parent, params.role);
+      const inherited = parent && `${parent}:${pi.getThinkingLevel()}`;
+      const selections = resolveModels(await readConfig(), inputs, inherited, params.role);
       const available = new Set(ctx.modelRegistry.getAvailable().map(m => `${m.provider}/${m.id}`));
       for (const { model, reason } of selections) {
         if (!model) throw new Error("No parent model available to inherit.");
@@ -452,7 +453,7 @@ export default function (pi: ExtensionAPI) {
         return { content: [{ type: "text", text: launched }], details: { mode: "background" } };
       }
       const makeUpdate = (results: ChildResult[]) => onUpdate?.({
-        content: [{ type: "text", text: results.map((result) => `${result.agent} · ${result.reason ?? "queued"} · ${result.actualModel ?? result.model ?? "pending"}: ${resultText(result)}`).join("\n\n") }],
+        content: [{ type: "text", text: results.map((result) => `${result.agent} · ${result.reason ?? "queued"} · ${result.actualModel ? observedModel(result) : result.model ?? "pending"}: ${resultText(result)}`).join("\n\n") }],
         details: { results },
       });
       const start = (task: TaskInput, index = 0, update?: (result: ChildResult) => void) => runChild(ctx.cwd, task, agents, selections[index], signal, update);

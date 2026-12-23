@@ -49,6 +49,16 @@ test("resolveModels maps each task to a model and says why", async () => {
 	assert.deepEqual(models([{}, { role: "feature" }, {}], "p/parent", "arena runners"), ["x/a", "x/feat", "p/parent"]);
 });
 
+test("inherited seats keep parent effort without rewriting explicit selectors", async () => {
+	const { resolveModels } = await load();
+	const parent = "p/parent:xhigh";
+	const options = { roles: { panel: ["auto", "inherit-parent", "p/other:low"] } };
+	const tasks = [{}, { role: "unknown" }, { model: "auto" }, { model: "inherit-parent" },
+		{ role: "panel" }, { role: "panel" }, { role: "panel" }, { model: "p/parent:off" }, { model: "p/other" }];
+	assert.deepEqual(Array.from(resolveModels(options, tasks, parent), item => item.model),
+		[parent, parent, parent, parent, parent, parent, "p/other:low", "p/parent:off", "p/other"]);
+});
+
 test("retiredRoles lists retired entries and leaves the config alone", async () => {
 	const { retiredRoles } = await load();
 	const before = structuredClone(config);

@@ -71,6 +71,34 @@ test("upstream poteto-help and eval rewrites retain Pi adaptations", () => {
 	assert.doesNotMatch(evaluation, /\.cursor\/|agent-transcripts\/|claude-opus/);
 });
 
+test("bundled skill names match their directories and avoid common local names", () => {
+	for (const name of skills) assert.equal(skill(name).match(/^name: (.+)$/m)?.[1], name);
+	for (const name of ["tdd", "teach"]) {
+		assert.ok(skills.includes("pstack-" + name));
+		assert.ok(!skills.includes(name));
+		assert.ok(skill("poteto-help").includes(`[\`/skill:pstack-${name}\`](../pstack-${name}/SKILL.md)`));
+	}
+	for (const relative of [...skills.map(name => `skills/${name}/SKILL.md`), ...playbooks,
+		"skills/poteto-help/references/prompting.md", "skills/poteto-help/references/recipes.md"]) {
+		assert.doesNotMatch(file(relative), /(?:\/skill:|\.\.\/|\*\*)(?:tdd|teach)\b/, relative);
+	}
+});
+
+test("installed Pi loads this checkout's skills without collisions", { skip: !process.env.PSTACK_PI_SDK }, async () => {
+	const { createAgentSession, SessionManager } = await import(process.env.PSTACK_PI_SDK);
+	const { session } = await createAgentSession({ sessionManager: SessionManager.inMemory() });
+	try {
+		const loaded = session.resourceLoader.getSkills();
+		const winners = new Map(loaded.skills.map(item => [item.name, item.filePath]));
+		for (const name of skills) {
+			assert.equal(winners.get(name), path.join(root, "skills", name, "SKILL.md"), name);
+		}
+		assert.deepEqual(loaded.diagnostics.filter(item => item.path?.startsWith(root)), []);
+	} finally {
+		session.dispose();
+	}
+});
+
 test("only principle skills and setup-pstack stay slash-only", () => {
 	for (const name of skills) {
 		const slashOnly = /^disable-model-invocation:\s*true$/m.test(skill(name));
